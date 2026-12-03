@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# ps5-payload-toolchain: one shared, version-keyed install of the PS5 payload
-# SDK and the LLVM it needs, for every PS5 payload project on a machine.
-# https://github.com/igorwojda/ps5-payload-toolchain
+# ps5-payload-dev-toolchain: one shared, version-keyed install of the PS5
+# payload SDK and the LLVM it needs, for every PS5 payload project on a machine.
+# https://github.com/igorwojda/ps5-payload-dev-toolchain
 #
-#   toolchain.sh install --sdk-version <v> --llvm-version <n> [--home <dir>]
-#   toolchain.sh resolve --sdk-version <v> --llvm-version <n> [--home <dir>]
+#   toolchain.sh install --sdk-version <v> --llvm-version <x.y.z> [--home <dir>]
+#   toolchain.sh resolve --sdk-version <v> --llvm-version <x.y.z> [--home <dir>]
 #
 # install  downloads and unpacks what is missing; does nothing when the
 #          versions are already there. Progress goes to stderr.
@@ -16,12 +16,18 @@
 #
 # Cache root: --home, else $PS5_PAYLOAD_SDK_HOME, else ~/.ps5-payload-sdk.
 #   <home>/sdk/<sdk-version>/        the SDK release, unpacked
-#   <home>/llvm/<llvm-version>/      LLVM from apt.llvm.org, unpacked (Linux)
-# macOS uses Homebrew's llvm@<version> instead, which is shared already.
+#   <home>/llvm/<llvm-major>/        LLVM from apt.llvm.org, unpacked (Linux)
+# macOS uses Homebrew's llvm@<major> instead, which is shared already.
+#
+# LLVM: Homebrew and apt.llvm.org only offer the latest release of a major
+# version, so LLVM is installed by its major version and then checked against
+# the full version pinned: another major version is an error, another patch
+# release (23.1.7 for a 23.1.6 pin) only a warning. A bare major version (23)
+# skips the check.
 set -euo pipefail
 
 usage() {
-  echo "usage: toolchain.sh {install|resolve} --sdk-version <v> --llvm-version <n> [--home <dir>]" >&2
+  echo "usage: toolchain.sh {install|resolve} --sdk-version <v> --llvm-version <x.y.z> [--home <dir>]" >&2
   exit 2
 }
 
@@ -47,7 +53,9 @@ log() { echo "$@" >&2; }
 sdk_dir=$home/sdk/$sdk_version
 sdk_path=$sdk_dir/opt/ps5-payload-sdk
 sdk_url=https://github.com/ps5-payload-dev/pacbrew-repo/releases/download/$sdk_version/ps5-payload-dev.tar.gz
-llvm_dir=$home/llvm/$llvm_version
+llvm_major=${llvm_version%%.*}
+case $llvm_major in '' | *[!0-9]*) echo "toolchain.sh: --llvm-version must look like 23.1.6 or 23, not $llvm_version" >&2; exit 2 ;; esac
+llvm_dir=$home/llvm/$llvm_major
 
 # Every download goes to a temporary directory next to its final place and is
 # moved there whole, so a failed or interrupted download leaves nothing behind
@@ -95,10 +103,9 @@ install_sdk() {
 }
 
 install_llvm_macos() {
-  if brew --prefix --installed "llvm@$llvm_version" > /dev/null 2>&1; then
-    log "LLVM $llvm_version: Homebrew"
-  else
-    brew install "llvm@$llvm_version" lld >&2
+  if ! brew --prefix --installed "llvm@$llvm_major" > /dev/null 2>&1; then
+    log "Installing LLVM $llvm_major with Homebrew"
+    brew install "llvm@$llvm_major" lld >&2
   fi
 }
 
@@ -106,11 +113,10 @@ install_llvm_macos() {
 # llvm-config, plus the libraries and clang's built-in headers they need. The
 # apt.llvm.org packages are unpacked, not installed: no sudo, no apt state.
 install_llvm_linux() {
-  if [ -x "$llvm_dir/usr/lib/llvm-$llvm_version/bin/llvm-config" ]; then
-    log "LLVM $llvm_version: $llvm_dir"
+  if [ -x "$llvm_dir/usr/lib/llvm-$llvm_major/bin/llvm-config" ]; then
     return
   fi
-  local v=$llvm_version codename arch base pkg file sha
+  local v=$llvm_major codename arch base pkg file sha
   local packages="clang-$v lld-$v llvm-$v libllvm$v libclang-cpp$v libclang-common-$v-dev"
   # shellcheck source=/dev/null
   codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
@@ -137,25 +143,44 @@ install_llvm_linux() {
   log "LLVM $v installed in $llvm_dir"
 }
 
-if [ "$cmd" = install ]; then
-  install_sdk
-  if [ "$(uname -s)" = Darwin ]; then install_llvm_macos; else install_llvm_linux; fi
-  exit 0
-fi
-
-# resolve
+# Where LLVM is, installed or not.
 if [ "$(uname -s)" = Darwin ]; then
-  llvm_config="$(brew --prefix "llvm@$llvm_version" 2> /dev/null || echo "/opt/homebrew/opt/llvm@$llvm_version")/bin/llvm-config"
+  llvm_config="$(brew --prefix "llvm@$llvm_major" 2> /dev/null || echo "/opt/homebrew/opt/llvm@$llvm_major")/bin/llvm-config"
   llvm_lib_dir=
 else
-  llvm_config=$llvm_dir/usr/lib/llvm-$llvm_version/bin/llvm-config
+  llvm_config=$llvm_dir/usr/lib/llvm-$llvm_major/bin/llvm-config
   # libLLVM and libclang-cpp sit in usr/lib/<arch>-linux-gnu, where the loader
   # only looks when told to.
   llvm_lib_dir=
   for d in "$llvm_dir"/usr/lib/*-linux-gnu; do
-    [ -d "$d" ] && llvm_lib_dir=$d && break
+    if [ -d "$d" ]; then llvm_lib_dir=$d; break; fi
   done
 fi
+
+# The installed LLVM against the pinned version (see the top of this file).
+check_llvm() {
+  local installed
+  installed=$(LD_LIBRARY_PATH="$llvm_lib_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$llvm_config" --version)
+  installed=${installed%%[!0-9.]*}
+  if [ "${installed%%.*}" != "$llvm_major" ]; then
+    log "error: LLVM $installed at $llvm_config, but $llvm_version is pinned"
+    exit 1
+  fi
+  if [ "$llvm_version" != "$llvm_major" ] && [ "$installed" != "$llvm_version" ]; then
+    log "warning: LLVM $installed installed, $llvm_version pinned. Homebrew and apt.llvm.org only offer the latest $llvm_major.x; update llvmVersion to $installed once builds work with it."
+  else
+    log "LLVM $installed: ${llvm_config%/bin/llvm-config}"
+  fi
+}
+
+if [ "$cmd" = install ]; then
+  install_sdk
+  if [ "$(uname -s)" = Darwin ]; then install_llvm_macos; else install_llvm_linux; fi
+  check_llvm
+  exit 0
+fi
+
+# resolve
 echo "PS5_PAYLOAD_SDK=$sdk_path"
 echo "LLVM_CONFIG=$llvm_config"
 echo "LLVM_LIB_DIR=$llvm_lib_dir"

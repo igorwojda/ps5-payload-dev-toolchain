@@ -42,7 +42,7 @@ jobs:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     env:
-      PS5_PAYLOAD_TOOLCHAIN_SCRIPT: ${{ github.workspace }}/toolchain.sh
+      PS5_PAYLOAD_DEV_TOOLCHAIN_SCRIPT: ${{ github.workspace }}/toolchain.sh
     steps:
       - uses: actions/checkout@v7
         with:

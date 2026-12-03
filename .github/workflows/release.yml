@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
-      sha: ${{ steps.version.outputs.sha }}
+      sha: ${{ github.sha }}
     steps:
       - name: Require main
         if: github.ref != 'refs/heads/main'
@@ -36,35 +36,11 @@ jobs:
           echo "::error::Run the release from main, not ${{ github.ref_name }}"
           exit 1
 
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
       - name: Compute version
         id: version
-        env:
-          BUMP: ${{ inputs.bump }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
-          if [ -z "$latest" ]; then
-            version=1.0.0
-            echo "No release yet: releasing $version"
-          else
-            IFS=. read -r major minor patch <<< "${latest#v}"
-            case "$BUMP" in
-              major) version="$((major + 1)).0.0" ;;
-              minor) version="$major.$((minor + 1)).0" ;;
-              patch) version="$major.$minor.$((patch + 1))" ;;
-            esac
-            echo "Latest release: $latest, new version: $version ($BUMP)"
-          fi
-          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "::error::Release v$version already exists (a draft counts): delete it or pick another bump"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        uses: igorwojda/gha-release/next-version@v1
+        with:
+          bump: ${{ inputs.bump }}
 
   check:
     needs: version
@@ -99,23 +75,13 @@ jobs:
           ls -l dist
 
       - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
-          SHA: ${{ needs.version.outputs.sha }}
-          NOTES: ${{ inputs.notes }}
-          DRAFT: ${{ inputs.draft }}
-        run: |
-          tag="v$VERSION"
-          args=(--repo "$GITHUB_REPOSITORY" --target "$SHA" --title "$tag")
-          [ "$DRAFT" = "true" ] && args+=(--draft)
-          if [ -n "$NOTES" ]; then
-            printf '%s\n' "$NOTES" > notes.md
-            args+=(--notes-file notes.md)
-          else
-            args+=(--generate-notes)
-          fi
-          gh release create "$tag" dist/* "${args[@]}"
+        uses: igorwojda/gha-release/publish@v1
+        with:
+          tag: v${{ needs.version.outputs.version }}
+          target: ${{ needs.version.outputs.sha }}
+          draft: ${{ inputs.draft }}
+          notes: ${{ inputs.notes }}
+          files: dist/*
 
       # As a project would: fetch the wrapper from the release, and let it fetch
       # and verify the toolchain script. A draft has no public download URLs.

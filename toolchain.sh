@@ -40,7 +40,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 case $cmd in install | resolve) ;; *) usage ;; esac
-[ -n "$sdk_version" ] && [ -n "$llvm_version" ] && [ -n "$home" ] || usage
+if [ -z "$sdk_version" ] || [ -z "$llvm_version" ] || [ -z "$home" ]; then usage; fi
 
 log() { echo "$@" >&2; }
 

@@ -35,10 +35,9 @@ uses that copy, and projects that pin different versions can sit side by side.
 2. Pin the versions in `ps5-payload-dev-toolchain.properties`:
 
    ```properties
-   # Release of ps5-payload-dev-toolchain itself https://github.com/igorwojda/ps5-payload-dev-toolchain
+   # ps5-payload-dev-toolchain itself https://github.com/igorwojda/ps5-payload-dev-toolchain
    toolchainVersion=2.0.0
 
-   # DEPENDENCIES
    # ps5PayloadDev https://github.com/ps5-payload-dev/pacbrew-repo
    ps5PayloadDev=v0.41.1
 

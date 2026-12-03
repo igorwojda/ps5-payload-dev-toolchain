@@ -162,8 +162,21 @@ gh workflow run release.yml -f bump=patch
 
 It runs the checks, then publishes `vX.Y.Z` with the toolchain script, its
 checksum, and a `ps5toolchainw` and `ps5-payload-dev-toolchain.properties` pinned
-to that release. Last, it downloads the wrapper from the release and runs it,
-the same way a project would.
+to that release. Then it downloads the wrapper from the release and runs it,
+the same way a project would. Last, it opens a pull request that pins the new
+release as `toolchainVersion`.
+
+## Keeping the versions current
+
+The versions in `ps5-payload-dev-toolchain.properties` and its copy in this
+README must match; the **Check versions in sync** check fails otherwise. Change
+both with `scripts/versions.sh set <key> <value>`.
+
+The **Update versions** workflow runs every day at 06:00 Poland time. When a
+newer [SDK release](https://github.com/ps5-payload-dev/pacbrew-repo/releases) or
+[LLVM release](https://github.com/llvm/llvm-project/releases) with a macOS build
+is out, it opens a pull request that changes both places and merges once the
+checks pass.
 
 ## License
 

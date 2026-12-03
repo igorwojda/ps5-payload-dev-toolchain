@@ -1,0 +1,95 @@
+name: Update versions
+
+# Opens a pull request that changes the pinned versions in
+# ps5-payload-dev-toolchain.properties and README.md together, and merges it
+# automatically once the checks pass.
+#   Daily (06:00 Poland time) or manually: the newest ps5PayloadDev and LLVM.
+#   From release.yml: toolchainVersion, set to the release just published.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+      timezone: "Europe/Warsaw"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      toolchain-version:
+        description: "Release just published (X.Y.Z)"
+        type: string
+        required: true
+
+concurrency:
+  group: update-versions-${{ inputs.toolchain-version || 'dependencies' }}
+
+jobs:
+  update:
+    name: Update versions
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TOOLCHAIN_VERSION: ${{ inputs.toolchain-version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Change the versions
+        id: change
+        run: |
+          changes=()
+          if [ -n "$TOOLCHAIN_VERSION" ]; then
+            scripts/versions.sh set toolchainVersion "$TOOLCHAIN_VERSION"
+            changes+=("toolchainVersion to $TOOLCHAIN_VERSION")
+            branch=bot/toolchain-version-$TOOLCHAIN_VERSION
+          else
+            for key in ps5PayloadDev llvmVersion; do
+              current=$(scripts/versions.sh get "$key")
+              latest=$(scripts/versions.sh latest "$key")
+              [ -n "$latest" ] || { echo "::error::No release found for $key"; exit 1; }
+              # Only forward: a newer pin may have no macOS build yet.
+              if [ "$latest" != "$current" ] && [ "$(printf '%s\n' "$current" "$latest" | sort -V | tail -n 1)" = "$latest" ]; then
+                scripts/versions.sh set "$key" "$latest"
+                changes+=("$key to $latest")
+              fi
+              echo "$key: pinned $current, latest $latest"
+            done
+            branch=bot/update-dependencies
+          fi
+          if git diff --quiet; then
+            echo "Versions are up to date"
+            exit 0
+          fi
+          title="Update $(printf '%s, ' "${changes[@]}" | sed 's/, $//')"
+          {
+            echo "branch=$branch"
+            echo "title=$title"
+          } >> "$GITHUB_OUTPUT"
+
+      # Pull requests opened with GITHUB_TOKEN start no workflows, so the
+      # required checks are started here with workflow_dispatch, which does.
+      - name: Open the pull request
+        if: steps.change.outputs.branch
+        env:
+          BRANCH: ${{ steps.change.outputs.branch }}
+          TITLE: ${{ steps.change.outputs.title }}
+        run: |
+          if git fetch origin "$BRANCH" 2> /dev/null && git diff --quiet FETCH_HEAD -- ps5-payload-dev-toolchain.properties README.md; then
+            echo "$BRANCH already has these versions"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "$TITLE"
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          body="Changes the pinned versions in \`ps5-payload-dev-toolchain.properties\` and \`README.md\`. Opened by the [Update versions]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) workflow; merges itself once the checks pass."
+          if gh pr view "$BRANCH" --json state --jq .state 2> /dev/null | grep -q OPEN; then
+            gh pr edit "$BRANCH" --title "$TITLE" --body "$body"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body "$body"
+          fi
+          gh pr merge "$BRANCH" --auto --squash
+          gh workflow run check.yml --ref "$BRANCH"

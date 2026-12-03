@@ -36,6 +36,19 @@ jobs:
         id: diff
         uses: igorwojda/gha-detect-code-changes@v1
 
+  # The pinned versions in the properties file and its copy in README.md must
+  # match. Runs on docs-only changes too, as README.md is one of the two.
+  versions:
+    name: Check versions in sync
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Compare the properties file with README.md
+        run: scripts/versions.sh check
+
   lint:
     name: Lint scripts
     needs: changes
@@ -47,7 +60,7 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
 
       - name: ShellCheck
-        run: shellcheck toolchain.sh ps5toolchainw
+        run: shellcheck toolchain.sh ps5toolchainw scripts/versions.sh
 
   # The whole path a project takes: the wrapper installs into an empty cache,
   # finds it the second time without downloading, and the resolved SDK and

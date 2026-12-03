@@ -97,3 +97,16 @@ jobs:
           chmod +x ps5toolchainw
           PS5_PAYLOAD_SDK_HOME="$PWD/cache" ./ps5toolchainw resolve
           test -x "cache/wrapper/$VERSION/toolchain.sh"
+
+  # Pins the new release in the properties file and README.md, through a pull
+  # request that merges itself.
+  update-versions:
+    needs: [version, release]
+    if: ${{ !inputs.draft }}
+    uses: ./.github/workflows/update-versions.yml
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    with:
+      toolchain-version: ${{ needs.version.outputs.version }}

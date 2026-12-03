@@ -2,6 +2,6 @@
 #include <stdio.h>
 
 int main(void) {
-  printf("hello from ps5-payload-toolchain\n");
+  printf("hello from ps5-payload-dev-toolchain\n");
   return 0;
 }

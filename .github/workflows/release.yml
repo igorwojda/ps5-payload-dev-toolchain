@@ -89,13 +89,13 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          asset="ps5-payload-toolchain-$VERSION.tar.gz"
+          asset="ps5-payload-dev-toolchain-$VERSION.tar.gz"
           mkdir dist
           tar -czf "dist/$asset" toolchain.sh LICENSE
           (cd dist && sha256sum "$asset" > "$asset.sha256")
           cp ps5toolchainw dist/
-          sed "s/^toolchainVersion=.*/toolchainVersion=$VERSION/" ps5-payload-toolchain.properties > dist/ps5-payload-toolchain.properties
-          grep -q "^toolchainVersion=$VERSION$" dist/ps5-payload-toolchain.properties
+          sed "s/^toolchainVersion=.*/toolchainVersion=$VERSION/" ps5-payload-dev-toolchain.properties > dist/ps5-payload-dev-toolchain.properties
+          grep -q "^toolchainVersion=$VERSION$" dist/ps5-payload-dev-toolchain.properties
           ls -l dist
 
       - name: Create release
@@ -127,7 +127,7 @@ jobs:
           cd "$(mktemp -d)"
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
           curl -fsSLO "$base/ps5toolchainw"
-          curl -fsSLO "$base/ps5-payload-toolchain.properties"
+          curl -fsSLO "$base/ps5-payload-dev-toolchain.properties"
           chmod +x ps5toolchainw
           PS5_PAYLOAD_SDK_HOME="$PWD/cache" ./ps5toolchainw resolve
           test -x "cache/wrapper/$VERSION/toolchain.sh"

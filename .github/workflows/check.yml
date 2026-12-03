@@ -1,0 +1,70 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # Used by release.yml to check the commit it releases.
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to check"
+        type: string
+        required: true
+
+# A new push to a pull request replaces its running check. Checks of main and
+# releases always finish.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint scripts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: ShellCheck
+        run: shellcheck toolchain.sh ps5toolchainw
+
+  # The whole path a project takes: the wrapper installs into an empty cache,
+  # finds it the second time without downloading, and the resolved SDK and
+  # LLVM build a payload. Runs this commit's toolchain.sh, not a release.
+  payload:
+    name: Build a payload (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      PS5_PAYLOAD_TOOLCHAIN_SCRIPT: ${{ github.workspace }}/toolchain.sh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Install into an empty cache
+        run: ./ps5toolchainw install
+
+      - name: Install again without downloading
+        run: |
+          out=$(./ps5toolchainw install 2>&1)
+          echo "$out"
+          if grep -q Downloading <<< "$out"; then
+            echo "::error::The second install downloaded again"
+            exit 1
+          fi
+
+      - name: Build a payload
+        run: |
+          eval "$(./ps5toolchainw resolve | sed 's/^/export /')"
+          if [ -n "$LLVM_LIB_DIR" ]; then export LD_LIBRARY_PATH=$LLVM_LIB_DIR; fi
+          mkdir -p build
+          "$PS5_PAYLOAD_SDK/bin/prospero-clang" -o build/hello.elf test/hello.c
+          file build/hello.elf
+          file build/hello.elf | grep -q 'ELF 64-bit LSB .*x86-64.*FreeBSD'

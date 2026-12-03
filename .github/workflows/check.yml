@@ -20,8 +20,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Skips the lint and payload build when a change touches only docs (Markdown,
+  # docs/, .claude/, assets/, LICENSE, ...; see igorwojda/gha-detect-code-changes).
+  # The jobs are skipped, not filtered out with `paths-ignore`: the ruleset
+  # requires their checks, and a skipped job passes one while a workflow that
+  # never ran leaves the PR waiting forever. A release check (workflow_call
+  # from release.yml) and a manual run always run everything.
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-24.04
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - name: List changed files
+        id: diff
+        uses: igorwojda/gha-detect-code-changes@v1
+
   lint:
     name: Lint scripts
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -37,6 +55,8 @@ jobs:
   # only: the macOS path (Homebrew) is checked by hand before a release.
   payload:
     name: Build a payload
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     env:
       PS5_PAYLOAD_DEV_TOOLCHAIN_SCRIPT: ${{ github.workspace }}/toolchain.sh

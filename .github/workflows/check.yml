@@ -33,14 +33,11 @@ jobs:
 
   # The whole path a project takes: the wrapper installs into an empty cache,
   # finds it the second time without downloading, and the resolved SDK and
-  # LLVM build a payload. Runs this commit's toolchain.sh, not a release.
+  # LLVM build a payload. Runs this commit's toolchain.sh, not a release. Ubuntu
+  # only: the macOS path (Homebrew) is checked by hand before a release.
   payload:
-    name: Build a payload (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+    name: Build a payload
+    runs-on: ubuntu-24.04
     env:
       PS5_PAYLOAD_DEV_TOOLCHAIN_SCRIPT: ${{ github.workspace }}/toolchain.sh
     steps:

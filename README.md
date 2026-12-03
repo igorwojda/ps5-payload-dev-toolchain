@@ -33,10 +33,17 @@ uses that copy, and projects that pin different versions can sit side by side.
 2. Pin the versions in `ps5-payload-toolchain.properties`:
 
    ```properties
-   toolchainVersion=1.0.0   # release of this repo
-   sdkVersion=v0.41.1       # release of ps5-payload-dev/pacbrew-repo
-   llvmVersion=23           # LLVM major version
+   # ps5 Toolchain
+   toolchainVersion=1.0.0
+
+   # Dependencies
+   sdkVersion=v0.41.1
+   llvmVersion=23
    ```
+
+   `toolchainVersion` is a release of this repo, `sdkVersion` a release of
+   [ps5-payload-dev/pacbrew-repo](https://github.com/ps5-payload-dev/pacbrew-repo/releases),
+   and `llvmVersion` the LLVM major version.
 
 3. Read the paths in your Makefile, and add a `toolchain` target that installs
    the SDK and LLVM:

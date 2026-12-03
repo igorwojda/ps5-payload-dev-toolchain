@@ -1,9 +1,10 @@
 # ps5-payload-dev-toolchain
 
 One shared install of the [PS5 payload SDK](https://github.com/ps5-payload-dev/pacbrew-repo)
-and the LLVM it needs, for every PS5 payload project on your machine. It works
-like the Gradle wrapper: a project commits a small script and a file with the
-versions it needs, and the script downloads anything that is missing.
+and the [LLVM](https://github.com/llvm/llvm-project) it needs, for every PS5
+payload project on your machine. It works like the Gradle wrapper: a project
+commits a small script and a file with the versions it needs, and the script
+downloads anything that is missing.
 
 ## The problem it solves
 

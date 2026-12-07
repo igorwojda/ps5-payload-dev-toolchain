@@ -62,10 +62,13 @@ jobs:
       - name: ShellCheck
         run: shellcheck toolchain.sh ps5toolchainw scripts/versions.sh
 
-  # The whole path a project takes: the wrapper installs into an empty cache,
-  # finds it the second time without downloading, and the resolved SDK and
-  # LLVM build a payload. Runs this commit's toolchain.sh, not a release. Ubuntu
-  # only: the macOS path (Homebrew) is checked by hand before a release.
+  # The whole path a project takes, on each kind of machine: the wrapper
+  # installs into an empty cache, finds it the second time without
+  # downloading, and test/Makefile (the one-line setup from README.md) builds
+  # a payload. Runs this commit's toolchain.sh, not a release.
+  #   Ubuntu  LLVM from apt.llvm.org
+  #   macOS   LLVM from Homebrew
+  #   Fedora  the official LLVM release, the fallback for any other Linux
   payload:
     name: Build a payload
     needs: changes
@@ -77,24 +80,33 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.ref }}
+      - uses: ./.github/actions/build-payload
 
-      - name: Install into an empty cache
-        run: ./ps5toolchainw install
+  payload-macos:
+    name: Build a payload on macOS
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: macos-15
+    env:
+      PS5_PAYLOAD_DEV_TOOLCHAIN_SCRIPT: ${{ github.workspace }}/toolchain.sh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: ./.github/actions/build-payload
 
-      - name: Install again without downloading
-        run: |
-          out=$(./ps5toolchainw install 2>&1)
-          echo "$out"
-          if grep -q Downloading <<< "$out"; then
-            echo "::error::The second install downloaded again"
-            exit 1
-          fi
-
-      - name: Build a payload
-        run: |
-          eval "$(./ps5toolchainw resolve | sed 's/^/export /')"
-          if [ -n "$LLVM_LIB_DIR" ]; then export LD_LIBRARY_PATH=$LLVM_LIB_DIR; fi
-          mkdir -p build
-          "$PS5_PAYLOAD_SDK/bin/prospero-clang" -o build/hello.elf test/hello.c
-          file build/hello.elf
-          file build/hello.elf | grep -q 'ELF 64-bit LSB .*x86-64.*FreeBSD'
+  payload-fedora:
+    name: Build a payload on Fedora
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-24.04
+    container: fedora:latest
+    env:
+      PS5_PAYLOAD_DEV_TOOLCHAIN_SCRIPT: ${{ github.workspace }}/toolchain.sh
+    steps:
+      - name: Install make, file, tar and xz
+        run: dnf install -y --setopt=install_weak_deps=False make file tar gzip xz
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: ./.github/actions/build-payload

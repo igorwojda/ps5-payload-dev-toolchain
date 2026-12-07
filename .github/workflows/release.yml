@@ -59,7 +59,8 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.sha }}
 
-      # What ps5toolchainw downloads (the script and its checksum), plus the two
+      # What ps5toolchainw downloads (the script; it checks it against the
+      # SHA-256 GitHub's API lists for the asset), plus the two
       # files a project commits, pinned to this release.
       - name: Package
         env:
@@ -68,7 +69,6 @@ jobs:
           asset="ps5-payload-dev-toolchain-$VERSION.tar.gz"
           mkdir dist
           tar -czf "dist/$asset" toolchain.sh LICENSE
-          (cd dist && sha256sum "$asset" > "$asset.sha256")
           cp ps5toolchainw dist/
           sed "s/^toolchainVersion=.*/toolchainVersion=$VERSION/" ps5-payload-dev-toolchain.properties > dist/ps5-payload-dev-toolchain.properties
           grep -q "^toolchainVersion=$VERSION$" dist/ps5-payload-dev-toolchain.properties
@@ -89,6 +89,7 @@ jobs:
         if: ${{ !inputs.draft }}
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           cd "$(mktemp -d)"
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"

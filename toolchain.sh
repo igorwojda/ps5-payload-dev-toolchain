@@ -116,12 +116,11 @@ publish() {
   tmp=
 }
 
+# sha256_check <sha256> <file>: GNU sha256sum, macOS's sha256sum or shasum.
 sha256_check() {
-  if command -v sha256sum > /dev/null; then
-    sha256sum --check --quiet
-  else
-    shasum -a 256 --check --quiet
-  fi
+  local actual
+  actual=$({ sha256sum "$2" 2> /dev/null || shasum -a 256 "$2"; } | awk '{ print $1 }')
+  [ "$actual" = "$1" ]
 }
 
 # --- Where LLVM is, installed or not ----------------------------------------
@@ -240,7 +239,7 @@ install_llvm_deb() {
       END { if (f) print f, s }' "$tmp/Packages") || true
     [ -n "$file" ] || die "$pkg not found on apt.llvm.org for $codename"
     curl -fsSL --retry 3 "$base/$file" -o "$tmp/$pkg.deb"
-    echo "$sha  $tmp/$pkg.deb" | sha256_check || die "checksum mismatch for $pkg"
+    sha256_check "$sha" "$tmp/$pkg.deb" || die "checksum mismatch for $pkg"
     dpkg-deb -x "$tmp/$pkg.deb" "$tmp/root"
     log "  $pkg"
   done
@@ -268,7 +267,7 @@ install_llvm_release() {
   need xz "Install xz (xz-utils) with your package manager."
   asset=LLVM-$llvm_version-Linux-$arch.tar.xz
   url=https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvm_version/$asset
-  sha=$(curl -fsSL --retry 3 "https://api.github.com/repos/llvm/llvm-project/releases/tags/llvmorg-$llvm_version" \
+  sha=$(curl -fsSL --retry 3 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "https://api.github.com/repos/llvm/llvm-project/releases/tags/llvmorg-$llvm_version" \
     | awk -v a="\"$asset\"" '
         $1 == "\"name\":" && index($2, a) == 1 { found = 1 }
         found && $1 == "\"digest\":" { gsub(/[",]|sha256:/, "", $2); print $2; found = 0 }') \
@@ -277,7 +276,7 @@ install_llvm_release() {
   log "Downloading LLVM $llvm_version for Linux $arch from github.com/llvm/llvm-project (about 2 GB)"
   new_tmp "$home/llvm"
   curl -fL --retry 3 --progress-bar "$url" -o "$tmp/$asset"
-  echo "$sha  $tmp/$asset" | sha256_check || die "checksum mismatch for $asset"
+  sha256_check "$sha" "$tmp/$asset" || die "checksum mismatch for $asset"
   mkdir "$tmp/root"
   tar xJf "$tmp/$asset" -C "$tmp/root" --strip-components=1
   rm "$tmp/$asset"

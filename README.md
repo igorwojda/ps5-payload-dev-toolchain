@@ -99,7 +99,7 @@ eval "$(./ps5toolchainw env)"
 
 Progress and errors go to stderr. The first time you run the wrapper on a
 machine, it downloads the pinned release of `toolchain.sh` from this repo and
-checks its SHA-256 before running it.
+checks it against the SHA-256 GitHub lists for that release before running it.
 
 ## Troubleshooting
 
@@ -181,8 +181,8 @@ Run the **Release** workflow from the Actions tab, or:
 gh workflow run release.yml -f bump=patch
 ```
 
-It runs the checks, then publishes `vX.Y.Z` with the toolchain script, its
-checksum, and a `ps5toolchainw` and `ps5-payload-dev-toolchain.properties` pinned
+It runs the checks, then publishes `vX.Y.Z` with the toolchain script and a
+`ps5toolchainw` and `ps5-payload-dev-toolchain.properties` pinned
 to that release. Then it downloads the wrapper from the release and runs it,
 the same way a project would. Last, it opens a pull request that pins the new
 release as `toolchainVersion`.

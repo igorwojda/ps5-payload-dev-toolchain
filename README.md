@@ -149,15 +149,16 @@ Change `ps5PayloadDev` or `llvmVersion` in the properties file and run
 `make`. The old SDK stays in the cache for any project that still
 pins it.
 
-## Cache it in CI
+## GitHub Actions
 
-Cache the folder, keyed by the properties file:
+[gha-ps5-payload-dev-toolchain](https://github.com/igorwojda/gha-ps5-payload-dev-toolchain)
+sets the toolchain up in one step: it runs your `ps5toolchainw`, caches the SDK
+and LLVM keyed by the properties file, and sets `PS5_PAYLOAD_SDK` for the rest
+of the job. Works on Linux and macOS runners.
 
 ```yaml
-- uses: actions/cache@v6
-  with:
-    path: ~/.ps5-payload-sdk
-    key: ps5-payload-dev-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ps5-payload-dev-toolchain.properties') }}
+- uses: actions/checkout@v7
+- uses: igorwojda/gha-ps5-payload-dev-toolchain@v1
 - run: make
 ```
 

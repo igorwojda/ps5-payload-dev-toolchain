@@ -36,7 +36,7 @@ uses that copy, and projects that pin different versions can sit side by side.
 
    ```properties
    # ps5-payload-dev-toolchain itself https://github.com/igorwojda/ps5-payload-dev-toolchain
-   toolchainVersion=2.0.0
+   toolchainVersion=1.1.0
 
    # ps5PayloadDev https://github.com/ps5-payload-dev/pacbrew-repo
    ps5PayloadDev=v0.41.1

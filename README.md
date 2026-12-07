@@ -21,10 +21,23 @@ With ps5-payload-dev-toolchain, each SDK and LLVM version is downloaded **once p
 machine**, into `~/.ps5-payload-sdk`. Every project that pins the same version
 uses that copy, and projects that pin different versions can sit side by side.
 
+## Requirements
+
+| Machine | What it needs | Where LLVM comes from |
+| :--- | :--- | :--- |
+| macOS (Apple silicon or Intel) | [Homebrew](https://brew.sh) | Homebrew (`llvm@<major>` and `lld`) |
+| Ubuntu, Debian and derivatives (Mint, Pop!_OS, WSL) | `curl` | apt.llvm.org packages, unpacked without `sudo` (about 150 MB) |
+| Any other Linux, x86_64 or arm64 (Fedora, Arch, ...) | `curl`, `xz` | The official [LLVM release](https://github.com/llvm/llvm-project/releases) (about 2 GB) |
+| Windows | [WSL](https://learn.microsoft.com/windows/wsl/install) with Ubuntu | As Ubuntu |
+
+Plus `bash`, `make`, `tar` and `gzip`, which nearly every system has. Nothing
+else to install and no environment variables to set: the wrapper downloads the
+SDK and LLVM the first time you build.
+
 ## Add it to a project
 
-1. Download the wrapper and its properties file into your project's root, next
-   to the Makefile:
+1. In your project's root, next to the Makefile, download the wrapper and the
+   file that pins the versions:
 
    ```bash
    curl -fsSLO https://github.com/igorwojda/ps5-payload-dev-toolchain/releases/latest/download/ps5toolchainw
@@ -32,77 +45,85 @@ uses that copy, and projects that pin different versions can sit side by side.
    chmod +x ps5toolchainw
    ```
 
-2. Pin the versions in `ps5-payload-dev-toolchain.properties`:
+   `ps5-payload-dev-toolchain.properties` looks like this; change a version to
+   upgrade (see [Upgrade the SDK or LLVM](#upgrade-the-sdk-or-llvm)):
 
    ```properties
    # ps5-payload-dev-toolchain itself https://github.com/igorwojda/ps5-payload-dev-toolchain
-   toolchainVersion=2.0.0
+   toolchainVersion=1.1.0
 
    # ps5PayloadDev https://github.com/ps5-payload-dev/pacbrew-repo
    ps5PayloadDev=v0.41.1
 
    # llvmVersion https://github.com/llvm/llvm-project
-   llvmVersion=23.1.6
+   llvmVersion=23.1.7
    ```
 
-   - `toolchainVersion`: a release of this repo.
-   - `ps5PayloadDev`: a release of the SDK,
-     [ps5-payload-dev/pacbrew-repo](https://github.com/ps5-payload-dev/pacbrew-repo/releases).
-   - `llvmVersion`: the full LLVM version your builds are tested with (see
-     [LLVM version](#llvm-version)).
-
-3. Read the paths in your Makefile, and add a `toolchain` target that installs
-   the SDK and LLVM:
+2. Add one line at the top of your Makefile:
 
    ```make
-   # PS5_PAYLOAD_SDK, LLVM_CONFIG and LLVM_LIB_DIR from ps5toolchainw. ?= keeps
-   # values set in the environment.
-   TOOLCHAIN := $(shell ./ps5toolchainw resolve)
-   toolchain_key = $(firstword $(subst =, ,$(1)))
-   $(foreach kv,$(TOOLCHAIN),$(eval $(call toolchain_key,$(kv)) ?= $(patsubst $(call toolchain_key,$(kv))=%,%,$(kv))))
-   export LLVM_CONFIG
-   ifneq ($(LLVM_LIB_DIR),)
-     export LD_LIBRARY_PATH := $(LLVM_LIB_DIR)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
-   endif
+   # PS5 payload SDK and LLVM (https://github.com/igorwojda/ps5-payload-dev-toolchain):
+   # sets PS5_PAYLOAD_SDK and what the SDK needs; downloads them the first time.
+   include $(shell ./ps5toolchainw makefile)
 
-   toolchain:
-   	./ps5toolchainw install
+   hello.elf: hello.c
+   	$(PS5_PAYLOAD_SDK)/bin/prospero-clang -o $@ $<
    ```
 
-4. Commit both files, then build:
+3. Commit `ps5toolchainw` and `ps5-payload-dev-toolchain.properties`, then
+   run `make`. The first build downloads the SDK and LLVM; every build after
+   that starts right away.
 
-   ```bash
-   make toolchain   # downloads the first time, does nothing after that
-   make
-   ```
+The SDK's tools are in `$(PS5_PAYLOAD_SDK)/bin/`: `prospero-clang`,
+`prospero-clang++`, `prospero-cmake`, `prospero-strip` and the rest. A
+`PS5_PAYLOAD_SDK` or `LLVM_CONFIG` already set in the environment wins.
 
-The compilers are in `$(PS5_PAYLOAD_SDK)/bin/` (`prospero-clang`,
-`prospero-clang++`, `prospero-cmake` and the rest).
+### Without make
+
+In a shell script or a CI step:
+
+```bash
+eval "$(./ps5toolchainw env)"
+"$PS5_PAYLOAD_SDK/bin/prospero-clang" -o hello.elf hello.c
+```
 
 ## Commands
 
 | Command | What it does |
 | :--- | :--- |
-| `./ps5toolchainw install` | Downloads the pinned SDK and LLVM unless they are already there. Progress goes to stderr. |
-| `./ps5toolchainw resolve` | Prints `PS5_PAYLOAD_SDK=`, `LLVM_CONFIG=` and `LLVM_LIB_DIR=` lines. Downloads nothing, so it is fast enough to run on every `make`. |
+| `./ps5toolchainw makefile` | Installs what is missing, then prints the path of a Makefile fragment that sets `PS5_PAYLOAD_SDK`, `LLVM_CONFIG`, `PATH` and `LD_LIBRARY_PATH`. For `include $(shell ...)`. |
+| `./ps5toolchainw env` | Installs what is missing, then prints the same as `export` lines, for `eval "$(...)"`. |
+| `./ps5toolchainw install` | Downloads the pinned SDK and LLVM unless they are already there. |
+| `./ps5toolchainw resolve` | Prints `PS5_PAYLOAD_SDK=`, `LLVM_CONFIG=` and `LLVM_LIB_DIR=` lines. Downloads nothing. |
+| `./ps5toolchainw help` | Shows these commands. |
 
-The first time you run the wrapper on a machine, it downloads the pinned
-release of `toolchain.sh` from this repo and checks its SHA-256 before running
-it.
+Progress and errors go to stderr. The first time you run the wrapper on a
+machine, it downloads the pinned release of `toolchain.sh` from this repo and
+checks it against the SHA-256 GitHub lists for that release before running it.
+
+## Troubleshooting
+
+| Message | Fix |
+| :--- | :--- |
+| `could not download .../releases/download/vX.Y.Z/...` | `toolchainVersion` names a release that doesn't exist. Pick one from [Releases](https://github.com/igorwojda/ps5-payload-dev-toolchain/releases). |
+| `Homebrew is needed to install LLVM on macOS` | Install [Homebrew](https://brew.sh), then build again. |
+| `these system libraries are missing: ...` | Install the listed libraries with your package manager. |
+| `warning: LLVM 23.1.8 installed, 23.1.7 pinned` | Harmless. Update `llvmVersion` once your builds work with it. |
+| `Unable to find brew` or `linker command failed` on macOS | Your Makefile reads the paths with `resolve`. Switch to the `include` line above, which puts Homebrew on `PATH` for the build. |
 
 ## Where it installs
 
 ```
 ~/.ps5-payload-sdk/                  # set PS5_PAYLOAD_SDK_HOME to move it
 ├── sdk/v0.41.1/opt/ps5-payload-sdk/ # the SDK, one folder per version
-├── llvm/23/                         # Linux: LLVM from apt.llvm.org, unpacked
-└── wrapper/2.0.0/toolchain.sh       # the toolchain script, one folder per release
+├── llvm/23/                         # Debian/Ubuntu: LLVM from apt.llvm.org
+├── llvm/23.1.7/                     # other Linux: the official LLVM release
+├── make/                            # the fragments `makefile` writes
+└── wrapper/1.1.0/toolchain.sh       # the toolchain script, one folder per release
 ```
 
-- **macOS:** LLVM comes from Homebrew (`llvm@<major>` and `lld`), which is
-  already shared by every project.
-- **Ubuntu/Debian:** the apt.llvm.org packages are unpacked into the cache
-  without `sudo`, and their checksums are verified.
+macOS uses Homebrew's LLVM, which every project shares already. Every download
+is checked against its SHA-256 checksum.
 
 Removing a version you no longer need is just `rm -rf ~/.ps5-payload-sdk/sdk/<version>`.
 
@@ -125,7 +146,7 @@ on macOS until Homebrew has it.
 ## Upgrade the SDK or LLVM
 
 Change `ps5PayloadDev` or `llvmVersion` in the properties file and run
-`make toolchain`. The old SDK stays in the cache for any project that still
+`make`. The old SDK stays in the cache for any project that still
 pins it.
 
 ## Cache it in CI
@@ -137,7 +158,7 @@ Cache the folder, keyed by the properties file:
   with:
     path: ~/.ps5-payload-sdk
     key: ps5-payload-dev-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ps5-payload-dev-toolchain.properties') }}
-- run: make toolchain
+- run: make
 ```
 
 ## Use it without the wrapper
@@ -145,7 +166,7 @@ Cache the folder, keyed by the properties file:
 `toolchain.sh` also runs on its own:
 
 ```bash
-toolchain.sh {install|resolve} --sdk-version v0.41.1 --llvm-version 23.1.6 [--home <dir>]
+toolchain.sh {makefile|env|install|resolve} --sdk-version v0.41.1 --llvm-version 23.1.7 [--home <dir>]
 ```
 
 To try a local change to it from a project, set
@@ -160,8 +181,8 @@ Run the **Release** workflow from the Actions tab, or:
 gh workflow run release.yml -f bump=patch
 ```
 
-It runs the checks, then publishes `vX.Y.Z` with the toolchain script, its
-checksum, and a `ps5toolchainw` and `ps5-payload-dev-toolchain.properties` pinned
+It runs the checks, then publishes `vX.Y.Z` with the toolchain script and a
+`ps5toolchainw` and `ps5-payload-dev-toolchain.properties` pinned
 to that release. Then it downloads the wrapper from the release and runs it,
 the same way a project would. Last, it opens a pull request that pins the new
 release as `toolchainVersion`.
@@ -174,8 +195,9 @@ both with `scripts/versions.sh set <key> <value>`.
 
 The **Update versions** workflow runs every day at 06:00 Poland time. When a
 newer [SDK release](https://github.com/ps5-payload-dev/pacbrew-repo/releases) or
-[LLVM release](https://github.com/llvm/llvm-project/releases) with a macOS build
-is out, it opens a pull request that changes both places and merges once the
+[LLVM release](https://github.com/llvm/llvm-project/releases) is out (one
+Homebrew offers and with an official Linux build, so every machine can install
+it), it opens a pull request that changes both places and merges once the
 checks pass.
 
 ## License

@@ -1,0 +1,25 @@
+name: Build a payload
+description: Install the toolchain into an empty cache, install again without downloading, and build test/hello.c through test/Makefile.
+runs:
+  using: composite
+  steps:
+    - name: Install into an empty cache
+      shell: bash
+      run: ./ps5toolchainw install
+
+    - name: Install again without downloading
+      shell: bash
+      run: |
+        out=$(./ps5toolchainw install 2>&1)
+        echo "$out"
+        if grep -q Downloading <<< "$out"; then
+          echo "::error::The second install downloaded again"
+          exit 1
+        fi
+
+    - name: Build a payload with the README's Makefile setup
+      shell: bash
+      run: |
+        make -C test
+        file test/build/hello.elf
+        file test/build/hello.elf | grep -q 'ELF 64-bit LSB .*x86-64.*FreeBSD'

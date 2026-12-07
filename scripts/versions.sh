@@ -6,8 +6,8 @@
 #   scripts/versions.sh get <key>            print a version from the properties file
 #   scripts/versions.sh set <key> <value>    change it in both places
 #   scripts/versions.sh check                fail when the two places differ
-#   scripts/versions.sh latest <key>         print the newest release of
-#                                            ps5PayloadDev or llvmVersion
+#   scripts/versions.sh latest <key>         print the newest installable release
+#                                            of ps5PayloadDev or llvmVersion
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -49,9 +49,10 @@ set_version() {
   check
 }
 
-# Only releases that are complete: the SDK's latest release (not a prerelease)
-# with its tarball, and the newest LLVM release (not a prerelease) that ships a
-# macOS build; not every llvm-project release has one.
+# Only releases every machine can install: the SDK's latest release (not a
+# prerelease) with its tarball, and the LLVM Homebrew offers (macOS installs
+# LLVM from Homebrew, which can lag llvm-project by a few days) that also has an
+# official Linux build (the fallback on Linux other than Debian/Ubuntu).
 latest() {
   case $1 in
     ps5PayloadDev)
@@ -59,10 +60,12 @@ latest() {
         --jq 'select(any(.assets[]; .name == "ps5-payload-dev.tar.gz")) | .tag_name'
       ;;
     llvmVersion)
-      gh api 'repos/llvm/llvm-project/releases?per_page=100' --jq '
-        .[] | select(.prerelease | not)
-        | select(any(.assets[]; .name | test("-macOS-")))
-        | .tag_name | ltrimstr("llvmorg-")' | sort -V | tail -n 1
+      local version
+      version=$(curl -fsSL https://formulae.brew.sh/api/formula/llvm.json \
+        | grep -o '"versions":{"stable":"[^"]*"' | sed 's/.*"stable":"//; s/"$//')
+      [ -n "$version" ] || return 0
+      gh api "repos/llvm/llvm-project/releases/tags/llvmorg-$version" \
+        --jq "select(any(.assets[]; .name == \"LLVM-$version-Linux-X64.tar.xz\")) | \"$version\""
       ;;
     *) echo "error: no lookup for $1" >&2; exit 2 ;;
   esac

@@ -56,7 +56,7 @@ SDK and LLVM the first time you build.
    ps5PayloadDev=v0.41.1
 
    # llvmVersion https://github.com/llvm/llvm-project
-   llvmVersion=23.1.7
+   llvmVersion=23.1.8
    ```
 
 2. Add one line at the top of your Makefile:

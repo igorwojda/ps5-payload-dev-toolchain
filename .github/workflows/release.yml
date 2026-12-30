@@ -102,7 +102,7 @@ jobs:
 
       - name: Promote published tag
         if: ${{ !inputs.draft }}
-        uses: igorwojda/gha-release/promote@968a1520a3275b0c89de820ba7619ba0707a412c # v1.0.6
+        uses: igorwojda/gha-release/promote@40f173408bcc29d9782d8423ac3b58c00a6b2d33 # v1.0.7
         with:
           tag: v${{ needs.version.outputs.version }}
 

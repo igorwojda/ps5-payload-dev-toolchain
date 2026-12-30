@@ -30,10 +30,10 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       sha: ${{ github.sha }}
     steps:
-      - name: Require main
-        if: github.ref != 'refs/heads/main'
+      - name: Require dev
+        if: github.ref != 'refs/heads/dev'
         run: |
-          echo "::error::Run the release from main, not ${{ github.ref_name }}"
+          echo "::error::Run the release from dev, not ${{ github.ref_name }}"
           exit 1
 
       - name: Compute version
@@ -54,6 +54,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      statuses: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -98,6 +99,12 @@ jobs:
           chmod +x ps5toolchainw
           PS5_PAYLOAD_SDK_HOME="$PWD/cache" ./ps5toolchainw resolve
           test -x "cache/wrapper/$VERSION/toolchain.sh"
+
+      - name: Promote published tag
+        if: ${{ !inputs.draft }}
+        uses: igorwojda/gha-release/promote@40f173408bcc29d9782d8423ac3b58c00a6b2d33 # v1.0.7
+        with:
+          tag: v${{ needs.version.outputs.version }}
 
   # Pins the new release in the properties file and README.md, through a pull
   # request that merges itself.
